@@ -26,17 +26,22 @@ def panel_letters(axes, letters="abcdefgh", fontsize=14, dx=-0.13, dy=1.06, min_
     """
     for ax, l in zip(axes, letters):
         fig = ax.get_figure()
-        bb = ax.get_position()
-        fx = bb.x0 + dx * bb.width
-        fy = bb.y0 + dy * bb.height
+        bb = ax.get_position()                    # axes bbox, FIGURE fractions
+        fx = bb.x0 + dx * bb.width                # where the letter would actually land
+        fy = bb.y0 + dy * bb.height               # 🔴 and vertically (BUGFIX 2026-08-03)
+        # The 2026-07-31 fix below clamped X only. `dy=1.06` is in AXES fractions, so on a
+        # SHORT or TOP-ROW axes the letter lands above the canvas top -- measured y1/H = 1.087
+        # on a plain 1x2 double-column figure following this function's own documented order.
+        # It is invisible in the PNG unless savefig.bbox='tight' expands the crop to rescue it,
+        # which is exactly the crutch we are removing to get exact 89/183 mm widths. Same bug
         if fy > max_fig_y:
             fy = max_fig_y
             fx = max(fx, min_fig_x)
             fig.text(fx, fy, l, fontsize=fontsize, fontweight="bold", va="top", ha="left")
-        elif fx < min_fig_x:
+        elif fx < min_fig_x:                      # would render off-canvas -> clamp into the margin
             fig.text(min_fig_x, fy, l, fontsize=fontsize,
                      fontweight="bold", va="bottom", ha="left")
-        else:
+        else:                                     # unchanged legacy behaviour
             ax.text(dx, dy, l, transform=ax.transAxes, fontsize=fontsize, fontweight="bold",
                     va="bottom", ha="left")
 
@@ -77,7 +82,7 @@ def _layout(fig, text, x0, x1, fontsize, linespacing):
             cur.append(tok); cw += add
     if cur:
         lines.append(cur)
-    lh = fontsize * linespacing / (72.0 * fig.get_figheight())
+    lh = fontsize * linespacing / (72.0 * fig.get_figheight())   # figure-fraction line height (dpi cancels)
     return lines, sp, maxpx, lh, Wpx
 
 
@@ -110,9 +115,25 @@ def concise_legend(fig, text, script="", y0=0.03, fontsize=9.0, x0=0.055, x1=0.9
     """
     full = (justify == "full")
     lines, sp, maxpx, lh, Wpx = _layout(fig, text, x0, x1, fontsize, linespacing)
-    y_top = y0 + len(lines) * lh
+    y_top = y0 + len(lines) * lh          # bottom-anchor: last line's bottom lands ~y0
     _render(fig, lines, sp, maxpx, Wpx, x0, y_top, fontsize, color, lh, full)
 
+    # `fig.subplots_adjust(bottom=y_top + pad)` reserves room for this block. Under
+    # `figqa.apply_journal_style()` — which sets `constrained_layout=True` and is itself
+    # mandatory — matplotlib SILENTLY DISCARDS that call ("This figure was using a layout
+    # engine that is incompatible with subplots_adjust ...; not calling subplots_adjust")
+    # and the axes render straight through the legend. A UserWarning on stderr is invisible
+    # in an agent-run script, so figures shipped with the caption sitting on the x-labels.
+    #
+    # The fix belongs HERE, not in every caller: tell the layout engine to solve for a
+    # smaller rect. The engine then reserves the band by construction, and the RETURN VALUE
+    # IS UNCHANGED (`y_top`), so all existing call sites keep working untouched.
+    #
+    # The isinstance guard is load-bearing 3 ways -- `eng` is None for
+    # `constrained_layout=False` / `layout='none'` figures (AttributeError),
+    # PlaceHolderLayoutEngine after `set_layout_engine('none')` (NotImplementedError), and
+    # None for every figure whose `subplots_adjust` IS already honored -- so the reservation
+    # can never be double-counted on top of the caller's own pad.
     try:
         from matplotlib.layout_engine import ConstrainedLayoutEngine
         eng = fig.get_layout_engine()
@@ -120,7 +141,7 @@ def concise_legend(fig, text, script="", y0=0.03, fontsize=9.0, x0=0.055, x1=0.9
             b = min(max(y_top + pad, 0.0), 0.95)
             eng.set(rect=(0.0, b, 1.0, 1.0 - b))
     except Exception:
-        pass
+        pass                              # never let a layout tweak break figure creation
 
     if script:
         stamp(fig, script, fontsize=6.5)
@@ -142,7 +163,7 @@ def legend_block(fig, caption, methods="", script="", y0=0.028, fontsize=8.5, wi
         return out
     clines = wrap(caption, width)
     mlines = wrap(methods, int(width * 1.12)) if methods else []
-    lh = fontsize / (fh * 72) * 1.4
+    lh = fontsize / (fh * 72) * 1.4          # caption line height (fig fraction)
     mlh = methods_fontsize / (fh * 72) * 1.4
     y = y0
     if mlines:
@@ -176,13 +197,13 @@ def dfv_feature(start, end, strand=0, label=None, color="#cccccc", fontsize=7.0,
     """
     try:
         from dna_features_viewer import GraphicFeature
-    except ImportError as exc:
+    except ImportError as exc:  # pragma: no cover - depends on the env
         raise ImportError(
             "dna_features_viewer is not installed in this interpreter "
             "(`pip install dna-features-viewer`; pure-Python, no compiled deps)."
         ) from exc
     fontdict = dict(kwargs.pop("fontdict", None) or {})
-    if "size" in fontdict:
+    if "size" in fontdict:            # DFV passes `fontsize` internally -> alias collision
         fontdict["fontsize"] = fontdict.pop("size")
     fontdict.setdefault("fontsize", fontsize)
     kwargs.setdefault("box_color", None)
@@ -206,7 +227,7 @@ def letters_2f(fig, panels, gap_in=0.10, fontsize=14, align=True, columns=(), ro
             fb = bb(ax); items = [fb, bb(ax.yaxis.label)] if ax.yaxis.label.get_text() else [fb]
             ylo, yhi = sorted(ax.get_ylim())
             items += [bb(t) for t in ax.get_yticklabels() if t.get_visible() and t.get_text() and ylo <= t.get_position()[1] <= yhi]
-            top = fb[3]
+            top = fb[3]      # a key above the frame shares the letter's row; the letter sits LEFT of it, never above it
         else:
             arts = [x for x in list(ax.patches) + list(ax.lines) + list(ax.collections) + list(ax.texts) if x.get_visible()]
             items = [b for b in (bb(x) for x in arts) if b[2] > b[0] and b[3] > b[1]] or [bb(ax)]

@@ -14,6 +14,8 @@ from . import gates as Gt
 from . import tokens as T
 
 MM = 25.4
+# PNAS's 87 / 178 mm. 55 / 85 / 114 / 174 mm fit every one of them without reduction. A journal figure is built at the width it
+# prints at, because a figure reduced to a narrower column shrinks its type below the floor.
 WIDTHS_MM = {"third": 57.0, "single": 89.0, "onehalf": 120.0, "twothirds": 121.0, "double": 183.0, "full": 184.0}
 SUPPLEMENTARY_WIDTHS_MM = {"third": 57.0, "single": 89.0, "onehalf": 120.0, "twothirds": 121.0, "double": 180.0}
 WIDTH_TOL_MM = 1.0
@@ -70,7 +72,7 @@ def data_text(text):
     return text
 
 
-_OPEN = []
+_OPEN = []          # figproof figures created and not yet finished or discarded: the scale state is process-global
 
 
 def discard(fig):
@@ -99,7 +101,7 @@ class _Scale:
         self.saved_style = G.STYLE
         self.saved_effects = getattr(G, "EFFECTS", True)
         P.apply(matplotlib)
-        if kind in ("journal", "abstract"):
+        if kind in ("journal", "abstract"):          # both set every role to a journal's own fixed band
             j = T.typography()[kind]
             matplotlib.rcParams.update({"font.size": j["in_figure"], "axes.labelsize": j["axis_label"], "axes.titlesize": j["axis_label"],
                                         "xtick.labelsize": j["tick_label"], "ytick.labelsize": j["tick_label"], "legend.fontsize": j["key"]})
@@ -179,6 +181,7 @@ def figure(mode="internal", width="double", body_height=3.0, *, legend=None, scr
     P, G, M, FS = _legacy.panels(), _legacy.glyphs(), _legacy.molecules(), _legacy.figstyle()
     W = _width_in(width, mode)
     if mode == "abstract":
+        # width and body_height are overridden, and there is no top margin or legend band: a graphical abstract carries neither.
         W, body_height, top = spec["page_in"][0], spec["page_in"][1], 0.0
     letter_case = _letter_case(letters, spec, mode)
     if mode == "journal":
@@ -213,7 +216,7 @@ def figure(mode="internal", width="double", body_height=3.0, *, legend=None, scr
         scale.restore()
         raise ValueError(f"supplementary page is {H * MM:.0f} mm tall; the maximum is {spec['max_mm'][1]} mm")
     if spec["type"] == "journal":
-        G.STYLE = "flat"
+        G.STYLE = "flat"                              # no raster gradients in a submission file
         G.EFFECTS = False
     fig = plt.figure(figsize=(W, H), layout="none")
     fig.fp = HF(fig, mode, spec, W, H, top, body_height, bottom, legend, script, provenance, title, scale, legend_pt, letter_case)
@@ -252,17 +255,21 @@ def finish(fig, name, outdir, *, panels=None, rows=(), columns=(), strict=True, 
     files, problems, warnings = [], [], []
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     try:
+        # 1. legend in its measured band
         if spec["legend"] == "page":
             y0 = (FOOT_IN if spec["footer"] else PAD_IN) / H
             script_label = (os.path.basename(fp.script) if fp.script else name) if spec["stamp"] else ""
             FS.concise_legend(fig, fp.legend, script=script_label, y0=y0, fontsize=fp.legend_pt, color=ink)
+        # 2. panel letters after the layout is final (§2f geometry)
         fp.notes_roster = []
         if spec["letters"] == "notes":
-            named = [a for a in fig.axes if a.get_visible() and not getattr(a, "_hf_schematic", False)]
+            # they cannot read; the roster goes to the notes beside it, and the panels name themselves on the canvas instead.
+            named = [a for a in fig.axes if a.get_visible() and not getattr(a, "_hf_schematic", False)]   # an axis-off
+            # schematic panel is a real panel and belongs in the roster; only the grid's own row schematics are left out
             fp.notes_roster = [(ltr, getattr(a, "_hf_panel_name", "") or getattr(a, "_hf_label", "") or "")
                                for ltr, a in zip("abcdefghijklmnopqrstuvwxyz", named)]
             panels = []
-        elif spec["letters"] == "none":
+        elif spec["letters"] == "none":                # a graphical abstract is ONE panel (Cell), so a letter would name nothing
             panels = []
         elif panels is None:
             axs = [a for a in fig.axes if a.get_visible() and not getattr(a, "_hf_no_letter", False)]
@@ -274,17 +281,21 @@ def finish(fig, name, outdir, *, panels=None, rows=(), columns=(), strict=True, 
         if panels:
             FS.letters_2f(fig, panels, fontsize=letter_pt, rows=rows, columns=columns)
         letters = fig.texts[before:]
+        # 3. provenance footer (internal only; the stamp comes with the legend)
         if spec["footer"]:
             fig.text(0.055, 0.15 / H, fp.provenance, fontsize=5.5, color="0.45", ha="left", va="bottom")
+        # 4. draw, then every gate
         fig.canvas.draw()
         if spec["type"] == "journal":
             problems += Gt.type_band_journal(fig, letters, lo=typo["journal"]["min_pt"], hi=typo["journal"]["max_pt"],
                                              letter_pt=letter_pt, case=case, panels_mod=P)
             problems += Gt.no_minor_ticks_or_grid(fig)
-            if spec.get("axes_reach_zero"):
+            if spec.get("axes_reach_zero"):                    # U-1b: numerical axes go to 0, except log axes
                 problems += Gt.axes_reach_zero(fig)
             warnings += Gt.symbol_size(fig)
         elif spec["type"] == "abstract":
+            # Cell's rules are HARD gates: "Arial, 12-16 points. Smaller fonts will not be legible online", and "one single panel".
+            # Text VOLUME is only advisory, because Cell gives no number ("use text sparingly"); see modes.abstract.text_budget_status.
             problems += Gt.type_band_journal(fig, letters, lo=typo["abstract"]["min_pt"], hi=typo["abstract"]["max_pt"],
                                              letter_pt=typo["abstract"]["panel_letter"], panels_mod=P)
             problems += Gt.abstract_one_panel(fig, spec.get("panels", 1))
@@ -293,7 +304,7 @@ def finish(fig, name, outdir, *, panels=None, rows=(), columns=(), strict=True, 
             problems += Gt.floors_standard(fig, P)
         problems += Gt.overlaps(fig, FQ)
         problems += Gt.containment(fig, FQ)
-        problems += Gt.cards(fig)
+        problems += Gt.cards(fig)       # box-versus-box; no-op unless the figure registered cards (slides.card)
         problems += Gt.hex_meanings(fig)
         problems += Gt.coloured_text(fig)
         warnings += Gt.declarable_warnings(fig)
@@ -309,6 +320,7 @@ def finish(fig, name, outdir, *, panels=None, rows=(), columns=(), strict=True, 
         warnings.append(f"{len(FQ.find_overlaps(fig, include_data=True))} overlaps including data (advisory)")
         if problems and strict:
             raise GateError(problems)
+        # 5. save by mode
         os.makedirs(outdir, exist_ok=True)
         base = os.path.join(outdir, name)
         dpi = spec["dpi"]
@@ -348,13 +360,14 @@ def finish(fig, name, outdir, *, panels=None, rows=(), columns=(), strict=True, 
             warnings += getattr(fp, "slide_warnings", [])
         elif mode == "abstract":
             sw, sh = spec["page_in"]
-            if abs(W - sw) > 1e-6 or abs(H - sh) > 1e-6:
+            if abs(W - sw) > 1e-6 or abs(H - sh) > 1e-6:      # the page is set by figure(); a mismatch means someone resized it
                 bad = [f"abstract page is {W:.3f} x {H:.3f} in; a graphical abstract is {sw} x {sh} in square"]
                 problems += bad
                 if strict:
                     raise GateError(bad)
             fig.savefig(base + ".png", dpi=dpi); files.append(base + ".png")
             fig.savefig(base + ".pdf"); files.append(base + ".pdf")
+        # 6. the guarded sidecar (internal only), exactly figproof.qa's rule: never overwrite
         if spec["sidecar"]:
             md = base + ".md"
             if os.path.exists(md):
@@ -393,10 +406,10 @@ def _slide(fig, fp, base, dpi):
     ax = s.add_axes([(SW - w_in) / 2 / SW, 0.35 / SH, w_in / SW, h_in / SH]); ax.imshow(img); ax.set_axis_off()
     s.savefig(base + ".png", dpi=dpi); plt.close(s)
     svg = []
-    try:
+    try:                 # the vector copy is an extra: it must never fail a slide that built before it existed
         _slide_svg(fig, fp, base + ".svg", ((SW - w_in) / 2, SH - 0.35 - h_in, w_in))
         svg = [base + ".svg"]
-    except Exception as exc:
+    except Exception as exc:     # noqa: BLE001
         fp.slide_warnings = [f"slide SVG (for Google Slides) NOT written: {type(exc).__name__}: {exc}"]
     with open(base + "_notes.txt", "w") as fh:
         fh.write((fp.legend or "") + "\n")

@@ -26,11 +26,12 @@ from matplotlib.patches import FancyBboxPatch, Rectangle
 
 from . import tokens as T
 
-HEADER_H_IN = 0.30
-GUTTER_W_IN = 1.55
+HEADER_H_IN = 0.30        # the column-header band
+GUTTER_W_IN = 1.55        # the left gutter: schematic above, wrapped row label below
 SCHEMATIC_H_IN = 0.40
 GAP_IN = (0.45, 0.49)
-EM_PER_CHAR = 0.52
+                          # center would be cleaner, with a tad bit more space between the panels."
+EM_PER_CHAR = 0.52        # Arial's average advance, for wrapping the row label to the gutter
 
 
 class _Place:
@@ -105,6 +106,7 @@ def grid(fig, box, *, col_headers=(), row_labels=(), row_schematics=(), gutter_i
     if panel_w <= 0 or panel_h <= 0:
         raise ValueError(f"box {box} leaves no room for a {rows}x{cols} grid after the gutter and header")
     if place.fp is not None and y0 + h > place.fp.body_h + 1e-6:
+        # The bottom row's tick labels and axis label hang BELOW the box, so a box that fills the body pushes them off the page and
         raise ValueError(f"the grid's box ends {y0 + h:.2f} in down the body, which is only {place.fp.body_h:.2f} in tall; shorten the "
                          "box or raise body_height, and leave about 0.5 in under the last row for its tick and axis labels")
 
@@ -122,7 +124,7 @@ def grid(fig, box, *, col_headers=(), row_labels=(), row_schematics=(), gutter_i
                     kw["sharey"] = first
             ax = place.axes(px, py, panel_w, panel_h, **kw)
             first = first or ax
-            ax._hf_no_letter = True
+            ax._hf_no_letter = True                      # rule 1: a slide carries no letters, so nothing here is lettered
             name = " / ".join(s for s in ((row_labels[r] if r < len(row_labels) else ""),
                                           (col_headers[c] if c < len(col_headers) else "")) if s)
             ax._hf_panel_name = name
@@ -130,7 +132,7 @@ def grid(fig, box, *, col_headers=(), row_labels=(), row_schematics=(), gutter_i
             row_axes.append(ax)
         axes.append(row_axes)
 
-    for c, head in enumerate(col_headers):
+    for c, head in enumerate(col_headers):               # rule 2: the header names the comparison, on the canvas
         if not head:
             continue
         px = x0 + gw + c * (panel_w + gx)
@@ -138,7 +140,7 @@ def grid(fig, box, *, col_headers=(), row_labels=(), row_schematics=(), gutter_i
                      fontsize=head_pt, fontweight="bold", color=ink)
         t._hf_role = "header"
 
-    for r, label in enumerate(row_labels):
+    for r, label in enumerate(row_labels):               # the row label, and the schematic of what is measured beside it
         py = y0 + hh + r * (panel_h + gy)
         fn = row_schematics[r] if r < len(row_schematics) else None
         if fn is not None:
@@ -155,13 +157,36 @@ def grid(fig, box, *, col_headers=(), row_labels=(), row_schematics=(), gutter_i
     return SlideGrid(fig, axes, names, list(col_headers), list(row_labels))
 
 
-CARD_PAD_IN = 0.30
-CARD_LEAD_IN = 0.30
+# ----------------------------------------------------------------------------------------------------------------------
+# Cards: the deck's text boxes, measured and placed so that two of them cannot occupy the same inches.
+#
+# A hand-rolled deck drew each card at a hand-chosen (x, y, w, h) and wrote text into it with no feedback, so content
+# longer than the author had guessed overflowed the box. The first repair was worse than the defect: `card()` was given
+# the ability to GROW when its content did not fit, bounded only by the foot of the page. On the proposal slide the
+# Shengdi card needed 2.55 in, was asked for 1.80 in, and grew to 2.55 in, which put its bottom at y = 4.60 — 0.60 in
+# INSIDE the card that starts at y = 4.00. The later card painted over its border, so the earlier card's last line
+#
+# The deck's own gate passed it, and that is the part worth keeping. The gate compared text against text and text
+# against its own card, and that line was inside its own grown rect, with the card below starting its text just low
+# enough to miss a text-on-text hit. **A box-versus-box error is invisible to every text check.** So:
+#
+#   1. A card NEVER grows. It shrinks type to the slide floor and raises if the content still does not fit, which puts
+#      the decision (cut the words, or give the card more room) back where it belongs, with the author.
+#   2. `row()` and `stack()` measure every child BEFORE placing it, take the row height from the tallest child, and
+#      return the y the next element starts at. That is the flex-column behaviour, written out.
+#   3. `gates.cards` checks the geometry: a card against its siblings, a card against any other filled box on the page,
+#      a card against the page itself. `check(fig)` / `assert_ok(fig)` here run it on a deck built outside `finish()`.
+#   4. Heights come from a REAL render (`get_window_extent`), never a characters-per-inch estimate. The estimate was
+#
+# Coordinates are INCHES FROM THE PAGE'S TOP-LEFT, the way a slide is read and the way PowerPoint states them.
+
+CARD_PAD_IN = 0.30            # inside the border, on every side
+CARD_LEAD_IN = 0.30           # baseline-to-baseline for body text at CARD_BODY_PT
 CARD_BODY_PT = 15.0
 CARD_HEAD_PT = 19.0
-CARD_HEAD_LEAD = 1.22
-CARD_HEAD_GAP_IN = 0.04
-CARD_FOOT_BAND_IN = 0.78
+CARD_HEAD_LEAD = 1.22         # a heading's line advance, as a multiple of the body lead
+CARD_HEAD_GAP_IN = 0.04       # the extra air under the last heading line
+CARD_FOOT_BAND_IN = 0.78      # the strip at the foot of a 16:9 slide that carries the running label
 CARD_RADIUS_IN = 0.10
 
 
@@ -173,7 +198,7 @@ class CardOverflow(ValueError):
 
 
 def _slide_floor_pt():
-    return float(T.typography()["slide"]["in_figure"])
+    return float(T.typography()["slide"]["in_figure"])      # 14 pt; nothing on a slide goes under it
 
 
 def _renderer(fig):

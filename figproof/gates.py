@@ -19,9 +19,10 @@ from . import tokens as T
 
 EXEMPT_GIDS = {"figproof-exempt", "the RNA figure standard-floor-exempt", "magestic-floor-exempt"}
 DATA_TEXT_GID = "figproof-data-text"
-NEUTRAL_CHROMA = 6.0
+NEUTRAL_CHROMA = 6.0          # C*ab below this is a neutral (a grey, black or white); the default greys are C* < 1
 
 
+# ------------------------------------------------------------------ small colour helpers
 def to_hex(c):
     """'#RRGGBB' for any matplotlib colour, or None when it is fully transparent or unset."""
     if c is None:
@@ -43,7 +44,7 @@ def _lab(hx):
     X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
     Y = 0.2126 * r + 0.7152 * g + 0.0722 * b
     Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
-    f = lambda t: t ** (1 / 3) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116
+    f = lambda t: t ** (1 / 3) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116   # noqa: E731
     fx, fy, fz = f(X), f(Y), f(Z)
     return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
@@ -81,6 +82,7 @@ def _texts(fig):
     return [t for t in out if isinstance(t, Text) and t.get_visible() and t.get_text().strip()]
 
 
+# ------------------------------------------------------------------ gates
 def floors_standard(fig, panels_mod):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -265,7 +267,7 @@ def hex_meanings(fig):
             continue
         meanings = {}
         for label, lay in where:
-            if lay is None:
+            if lay is None:                                   # untagged axis-off axes: no assumed layer
                 if len(toks) == 1:
                     m = f"{toks[0][0]}.{toks[0][1]}"
                 else:
@@ -371,6 +373,7 @@ def abstract_one_panel(fig, allowed=1):
     the author has laid out panels, which graphical-abstract guides rule out (a multi-panel draft is merged into one). An empty helper
     axes (nothing drawn) is not a panel and is ignored.
     """
+    # multi-panel draft into one.
     drawn = [a for a in fig.axes if a.get_visible() and (a.lines or a.patches or a.collections or a.images or a.texts)]
     if len(drawn) > allowed:
         return [f"abstract has {len(drawn)} panels; a graphical abstract is {allowed} single panel"]
@@ -387,8 +390,15 @@ def abstract_text_budget(fig, budget_words):
     return []
 
 
-ANNOTATION_MAX_WORDS = 4
+# ------------------------------------------------------------------ text register (ADVISORY: warnings, never problems)
+# Ported in spirit from lgwrightlab/schematic-figure `tools/check.mjs` (MIT, commit 09d8b6e), and SCOPED for this default: their canvas
+# carries no caption, ours does (the concise legend, the footer and stamp, axis labels that carry a panel title, slide row labels), so a
+# the figure standard and §2g each say figproof.qa "cannot see this: text that does not overlap passes, however much of it there is".
 
+ANNOTATION_MAX_WORDS = 4      # their calibration and ours agree: a label names a thing in 2-4 words (§2b; their P31 and step 7)
+
+# nearly every label they could appear in. Deliberately absent, because each is also a noun in this package's figures: reads, cuts,
+# blocks, means, leads, yields, gains, ends, sites, marks, counts, results, controls, repeats.
 FINITE_VERBS = frozenset("""
 is are was were am be been being has have had does do did
 can cannot could will would shall should may might must

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """panels.py -- LAYER A of the RNA figure standard: argument-role colour for data panels,
 the default type scale, and the type / stroke floors with their checkers.
 
@@ -22,9 +23,11 @@ __all__ = [
     "role", "cycle", "ramp", "tint", "apply", "bars", "points", "cap_mm", "pt_for_cap_mm",
     "reps_as_points", "check_point_spill",
     "exempt", "check_type_floor", "check_stroke_floor", "check_on_page", "check_floors",
+    # legacy 806 aliases -- a one-line import swap for the 18 scripts that import 806
     "VERM", "BLUE", "GREEN", "ORANGE", "SKY", "PURPLE", "GREY",
 ]
 
+# ------------------------------------------------------------------ tokens: the only source of truth
 _HERE = os.path.dirname(os.path.abspath(__file__))
 TOKENS_PATH = os.environ.get("RNA_FIGURE_TOKENS") or os.path.join(_HERE, "_views", "rna_tokens.json")
 with open(TOKENS_PATH) as _fh:
@@ -41,8 +44,10 @@ INK, HAIRLINE, SUBTLE, MUTE, WASH, PAPER = (_STR["ink"], _STR["hairline"], _STR[
                                             _STR["mute"], _STR["wash"], _STR["paper"])
 FOCAL_TINT, REFERENCE_TINT, MATCH_TINT = _STR["focal_tint"], _STR["reference_tint"], _STR["match_tint"]
 
+#: role name -> hex, layer A plus the neutral series
 ROLES: Dict[str, str] = {**{k: _SEM[k] for k in _A}, "neutral": NEUTRAL}
 
+# legacy aliases: the names the 806-era scripts use, repointed at the contract
 VERM, BLUE, GREEN, ORANGE, SKY, PURPLE, GREY = FOCAL, REFERENCE, MATCH, STRATUM_A, STRATUM_B, CONTROL, NEUTRAL
 
 TYPE = dict(TOK["typography"]["manuscript_pt"])
@@ -58,6 +63,7 @@ _MM_PER_PT = 25.4 / 72.0
 _TINTS = {"focal": FOCAL_TINT, "reference": REFERENCE_TINT, "match": MATCH_TINT}
 
 
+# ------------------------------------------------------------------ roles
 def role(name: str) -> str:
     """Hex for a layer-A role (or 'neutral'). REFUSES a layer-B token -- a molecular identity
     must not be handed to a data series -- and refuses an unknown name instead of defaulting."""
@@ -114,6 +120,7 @@ def tint(name: str) -> str:
     raise ValueError(f"unknown role {name!r}; roles are {sorted(ROLES)}")
 
 
+# ------------------------------------------------------------------ rcParams
 def apply(matplotlib_module, *, slide: bool = False, dpi: int = 300) -> dict:
     """The default rcParams: family (Arial first, for the bold-weight reason in tokens.json),
     floored type sizes, stroke tiers, out-ticks, no top/right spines, exact-geometry saving
@@ -166,6 +173,7 @@ def apply(matplotlib_module, *, slide: bool = False, dpi: int = 300) -> dict:
     return rc
 
 
+# ------------------------------------------------------------------ the redundancy cues, code-enforced
 _HATCH = {"stratum_b": "////", "control": None}
 
 
@@ -178,18 +186,21 @@ def bars(ax, x, heights, *, roles: Sequence[str], width: float = 0.8, labels: Op
     
     """
     roles = list(roles)
+    # strata already on this axes count too -- the rule is about what the READER sees together
     from matplotlib.colors import to_hex
     strata_hex = {STRATUM_A.upper(), STRATUM_B.upper()}
 
     def _face(p):
         fc = p.get_facecolor()
-        return None if (len(fc) >= 4 and fc[3] == 0) else to_hex(fc).upper()
+        return None if (len(fc) >= 4 and fc[3] == 0) else to_hex(fc).upper()   # an outline has no face
     strata_on_axes = any(_face(p) in strata_hex for p in ax.patches)
     focal_on_axes = any(_face(p) == FOCAL.upper() for p in ax.patches)
     strata_now = any(r.startswith("stratum") for r in roles)
     msg = ("FOCAL beside stratum fills must be an annotation (arrow, outline, marker, text), never a "
            "bar fill -- 806 rule of use; the declared cue for the vermillion/amber pair. Pass "
            "kind='annotation' to draw FOCAL as an outline.")
+    # both orders: focal now beside strata (now or already drawn), and strata now over a focal FILL
+    # already on the axes (audit 879, F3.6 -- the rule is about what the reader sees together)
     if "focal" in roles and (strata_now or strata_on_axes) and kind != "annotation":
         raise ValueError(msg)
     if strata_now and focal_on_axes:
@@ -236,6 +247,7 @@ def points(ax, x, y, *, role_name: str, s: float = 14, label: Optional[str] = No
     return ax.scatter(x, y, **style)
 
 
+# ------------------------------------------------------------------ type + stroke floors (ported from the schematic module/glyphs.py)
 def cap_mm(pt: float) -> float:
     """On-page cap height in mm for a font size in points."""
     return pt * CAP_RATIO * _MM_PER_PT
@@ -326,6 +338,7 @@ def check_on_page(fig, *, tol_px: float = 0.5, verbose: bool = True) -> List[tup
     r = fig.canvas.get_renderer()
     W, H = fig.bbox.width, fig.bbox.height
     def _drawn_tick_labels(axis):
+        # a tick outside the view interval keeps a visible Text object but is never drawn
         lo, hi = sorted(axis.get_view_interval())
         out = []
         for tick in list(axis.get_major_ticks()) + list(axis.get_minor_ticks()):
@@ -361,6 +374,9 @@ def check_floors(fig, **kw) -> bool:
     return not (check_type_floor(fig, **kw) or check_stroke_floor(fig, **kw) or check_on_page(fig, **kw))
 
 
+# ------------------------------------------------------------------ replicates as points: the spill guard
+#: a swarm whose centres cannot spread over at least this fraction of the bar's HALF-width
+#: to either side (30 % of the width in all) is a stack, not a swarm -- the layout is refused
 _MIN_SPREAD = 0.15
 
 
@@ -391,6 +407,7 @@ def reps_as_points(ax, rows, *, letters: Sequence[str], groups: Sequence[str], r
     letters = list(letters)
     xs = np.arange(len(letters), dtype=float)
     fig = ax.figure
+    # the x-limits FIRST, so the guard measures the axes' real scale and not a guess
     ax.set_xlim(-0.5 - bar_w, len(letters) - 0.5 + bar_w)
     px_per_unit = ax.bbox.width / (ax.get_xlim()[1] - ax.get_xlim()[0])
     pt_per_unit = px_per_unit * 72.0 / fig.dpi
@@ -403,12 +420,12 @@ def reps_as_points(ax, rows, *, letters: Sequence[str], groups: Sequence[str], r
         marker = _MARKER.get(roles[g], "o")
         ms = MarkerStyle(marker)
         ext = ms.get_path().transformed(ms.get_transform()).get_extents()
-        half_unit = max(abs(ext.x0), abs(ext.x1))
+        half_unit = max(abs(ext.x0), abs(ext.x1))          # half-width of the unit marker (0.5 for 'o')
 
-        def half_units(s):
+        def half_units(s):                                 # marker half-width in DATA units, edge included
             return (half_unit * np.sqrt(s) + lw / 2) / pt_per_unit
 
-        def s_for_half(h):
+        def s_for_half(h):                                 # the marker area whose half-width is h data units
             return max(0.0, (h * pt_per_unit - lw / 2) / half_unit) ** 2
 
         for li, L in enumerate(letters):
@@ -426,17 +443,17 @@ def reps_as_points(ax, rows, *, letters: Sequence[str], groups: Sequence[str], r
                 ax.errorbar(xs[li] + off, m, yerr=sd, fmt="none", ecolor=col, elinewidth=lw, capsize=2, zorder=3)
                 ymax = max(ymax, m + sd)
             min_reach = _MIN_SPREAD * bar_w if n > 1 else 0.0
-            room = bar_w / 2 - min_reach
+            room = bar_w / 2 - min_reach                       # the largest half-width the bar allows
             if s_for_half(room) < s_min:
                 raise ValueError(
                     f"reps_as_points: {n} points cannot stay inside a bar {bar_w} wide at letter {L!r} ({g}): "
                     f"the bar is {bar_w * pt_per_unit:.1f} pt wide and a {s_min} pt^2 marker with a "
                     f"{2 * _MIN_SPREAD:.0%} swarm spread needs {2 * (half_units(s_min) + min_reach) * pt_per_unit:.1f} pt "
                     f"-- widen the bar or the axes, or facet the groups")
-            s_pt = s_max if n <= 4 else max(s_min, s_max * 4.0 / n)
-            s_pt = float(min(s_pt, s_for_half(room)))
+            s_pt = s_max if n <= 4 else max(s_min, s_max * 4.0 / n)   # shrinks with n
+            s_pt = float(min(s_pt, s_for_half(room)))                 # and with the bar
             reach = min(reach_frac * bar_w, bar_w / 2 - half_units(s_pt)) if n > 1 else 0.0
-            order = np.argsort(vals)
+            order = np.argsort(vals)                          # a swarm: sorted, spread across the reach
             jit = np.zeros(n)
             jit[order] = np.linspace(-reach, reach, n) if n > 1 else 0.0
             pc = points(ax, xs[li] + off + jit, vals, role_name=roles[g], s=s_pt, edgecolors=PAPER,
@@ -452,6 +469,7 @@ def reps_as_points(ax, rows, *, letters: Sequence[str], groups: Sequence[str], r
     if ylabel:
         ax.set_ylabel(ylabel, fontsize=TYPE["axis_label"])
     if key:
+        # the group key ABOVE the axes, left to right in group order, in the roles -- never on the data
         renderer = fig.canvas.get_renderer()
         x = 0.0
         for g in G:

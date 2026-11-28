@@ -25,11 +25,12 @@ POLYA, SPLICE = TK.colour("mark.polya"), TK.colour("mark.splice")
 ST = G.STROKE
 
 SURFACE_STYLE = dict(relief=3.0, shadow=0.0, shade_kw=dict(ambient=0.76, diffuse=0.28, spec=0.0, ao=0.18, rim=0.12))
-WOBBLE_IN = 0.030
+WOBBLE_IN = 0.030           # peak wobble, inches
 TICK_IN, TICK_EVERY_IN = 0.030, 0.19
-BEAD_D_IN = 0.125
-BEAD_PITCH_IN = 0.150
+BEAD_D_IN = 0.125           # letter-bead diameter
+BEAD_PITCH_IN = 0.150       # bead centre spacing
 SIZE_K, SIZE_FLOOR_IN = 0.046, 0.36
+#: RNA that is part of a machine (rRNA, snRNAs, the MRP RNA): lighter than `subtle`, which shades to near-black at glyph size
 RNA_IN_MACHINE = "#A6A6A6"
 
 
@@ -84,6 +85,7 @@ class Strand:
         return math.degrees(math.atan2(g[k] / self.uy, 1.0 / self.ux))
 
 
+# ------------------------------------------------------------------ marks
 def bead(ax, s, x, letter, *, ring=None, bold=False, size=None, y=None, z=5.0):
     """A base as a white disc ON the strand, lettered; `ring` (a layer-B identity, e.g. SPLICE for the branch A) marks a special base."""
     ux, uy = upi(ax); yy = s.y(x) if y is None else y
@@ -151,6 +153,7 @@ def cut(ax, s, x, *, h_in=0.075):
     ax.plot([x - dx, x + dx], [yy - dy, yy + dy], color=INK, lw=ST["emphasis"], zorder=7, solid_capstyle="butt")
 
 
+# ------------------------------------------------------------------ shapes
 def lariat(ax, x_bp, y, *, loop_in=0.40, tail_to=None, seed=0, focus=False, parts=(), bp_letter="A"):
     """An intron lariat: a gently wobbling loop to the LEFT of the branch A, closed there, and its tail to `tail_to`.
     Returns (tail Strand or None, loop centre)."""
@@ -162,6 +165,7 @@ def lariat(ax, x_bp, y, *, loop_in=0.40, tail_to=None, seed=0, focus=False, part
     rng = np.random.default_rng(seed)
     w = 1 + 0.045 * np.sin(3 * th + rng.uniform(0, 6.28)) + 0.03 * np.sin(5 * th + rng.uniform(0, 6.28))
     xs, ys = cx + r * w * np.cos(th) * ux, cy + r * 0.80 * w * np.sin(th) * uy
+    # close exactly at the branch point
     xs[0] = xs[-1] = x_bp; ys[0] = ys[-1] = y
     ax.plot(xs, ys, color=col, lw=ST[tier], zorder=2.3, solid_capstyle="round")
     tail = None
@@ -194,6 +198,7 @@ def hairpin(ax, s, x, *, h_in=0.30, gap_in=0.075, loop_in=0.11, rungs=5, focus=F
     return xl, xr, yy + h_in * uy
 
 
+# ------------------------------------------------------------------ proteins, docked
 def size_for(slug, *, k=SIZE_K, floor_in=SIZE_FLOOR_IN):
     e = M.load_structure(slug)["extent"]
     return max(floor_in, k * math.sqrt(max(e[2] - e[0], e[3] - e[1])))
@@ -210,9 +215,9 @@ def dock(ax, slug, x, y_strand, w=None, *, gap_in=0.05, behind=True, ghost=False
     cx, cy = x - dx * ux, y_strand - (dy - gap_in) * uy
     n_im, n_pa, n_li = len(ax.images), len(ax.patches), len(ax.lines)
     kw = dict(SURFACE_STYLE)
-    prot = [g for g, v in doc["chains"].items() if "trace" in v]
-    if order is None:
-        order = [g for g in (doc.get("draw_this_way") or {}).get("order", list(doc["chains"]))
+    prot = [g for g, v in doc["chains"].items() if "trace" in v]            # protein groups carry a backbone trace; nucleic ones do not
+    if order is None:           # default: the enzyme itself -- its proteins and any RNA that is PART of it -- never a bound substrate or
+        order = [g for g in (doc.get("draw_this_way") or {}).get("order", list(doc["chains"]))   # product, which the figure draws itself
                  if g in prot or not any(k in g for k in ("product", "substrate", "pre_trna", "target"))]
     if tokens is None:
         tokens = {g: (M.PROTEIN_BODY if g in prot else RNA_IN_MACHINE) for g in doc["chains"]}

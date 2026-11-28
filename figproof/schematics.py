@@ -10,7 +10,7 @@ from matplotlib.patches import Polygon
 from . import tokens as T
 
 TRI_W, TRI_H, TRI_TIP = 0.090, 0.075, 0.080
-R_CAP = 0.042
+R_CAP = 0.042                                   # cap dot radius, inches
 DASH = (0, (2.2, 1.6))
 
 
@@ -58,6 +58,7 @@ def _polya(t, a, b):
     M.region_arc(t, a, b, T.colour("mark.polya"), y=0.0, side="top", label=None)
 
 
+# ------------------------------------------------------------------ the RNA end classes
 def full_length(ax, width_in):
     """A capped full-length molecule: the observed 5′ end IS the cap, and the tail is intact."""
     t = _track(ax, width_in)
@@ -99,9 +100,10 @@ RNA_END_CLASSES = {"full_length": full_length, "broken_5p": broken_5p, "read_sto
                    "decay_intermediate": decay_intermediate}
 
 
-EXON_H = 0.055
-TICK_H = 0.150
-SS_TRI = 0.080
+EXON_H = 0.055          # exon block height, inches
+TICK_H = 0.150          # the 5' splice site tick above the model
+SS_TRI = 0.080          # the inward triangle on that tick. These were a third of this and read as a speck at 2 in, twice: the splice
+                        # site is what DEFINES this class, so it has to be the most legible mark on the row (gallery, 2026-09-23)
 
 
 def _exon(t, a, b, dy=0.0, color=None):
@@ -138,7 +140,7 @@ def free_exon1(ax, width_in):
     the line is what separates it from the 5′ marks) and a short poly(A) over it (ePAP tailing, or a natural tail). The lariat-exon 2 intermediate is deliberately not drawn: at this width it crowds the row, and
     `lariat` draws it on its own when a slide needs it.
     """
-    top = _track(ax, width_in, y=0.68)
+    top = _track(ax, width_in, y=0.68)          # headroom above the model for the splice tick
     _exon(top, 4, 30)
     _intron(top, 30, 62)
     _exon(top, 62, 96)
@@ -146,7 +148,7 @@ def free_exon1(ax, width_in):
     bot = _track(ax, width_in, y=0.30)
     _exon(bot, 4, 30)
     _polya(bot, 30, 44)
-    _tri(bot, 30, end="3p")
+    _tri(bot, 30, end="3p")        # this is a 3′ end, so it hangs BELOW the line
 
 
 def lariat(ax, width_in):
@@ -159,11 +161,13 @@ def lariat(ax, width_in):
     G, _ = _mods()
     t = _track(ax, width_in, y=0.5)
     col, ink = T.colour("mark.splice"), T.colour("neutral.subtle")
+    # The loop is deliberately smaller than its tail. A loop spanning half the row read as a circle with a line beside it rather than as
+    # a lariat; the tail has to be long enough to be the 3' end of an intron (gallery check, 2026-09-23).
     lo, hi = t.span(6, 40)
     cx, w = (lo + hi) / 2.0, (hi - lo)
     t.ax.add_patch(Ellipse((cx, 0.0), w, w * 0.78, transform=t.tr, facecolor="none", edgecolor=ink,
                            lw=G.STROKE["secondary"], zorder=6, clip_on=False))
-    bx = cx + w / 2.0
+    bx = cx + w / 2.0                                   # the branch point: where the loop closes
     tx = t.span(40, 96)[1]
     t.ax.plot([bx, tx], [0.0, 0.0], transform=t.tr, color=ink, lw=G.STROKE["secondary"], zorder=6,
               clip_on=False, solid_capstyle="round")

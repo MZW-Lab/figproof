@@ -16,7 +16,7 @@ qa = ["adjustText", "colorspacious"]
 test = ["pytest"]
 
 [project.urls]
-Homepage = "https://github.com/k-roy/figproof"
+Homepage = "https://github.com/MZW-Lab/figproof"
 
 [tool.setuptools]
 packages = ["figproof"]

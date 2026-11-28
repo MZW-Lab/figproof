@@ -5,7 +5,7 @@ figproof is a matplotlib toolkit for publication figures. Every color comes from
 ## Install
 
 ```bash
-pip install git+https://github.com/k-roy/figproof
+pip install git+https://github.com/MZW-Lab/figproof
 pip install adjustText colorspacious        # optional: label repulsion and color-vision checks
 ```
 

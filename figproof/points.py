@@ -17,8 +17,8 @@ import numpy as np
 
 from . import tokens as T
 
-THRESHOLD = 0.20
-MARKER_AREA = 16
+THRESHOLD = 0.20        # share of the smaller group's points whose nearest neighbour is in the other group
+MARKER_AREA = 16        # pt^2, the 17d options at 89 mm
 HALO_PT = 2.2
 FACET_GAP_IN = 0.18
 
@@ -86,7 +86,7 @@ def two_groups(fig, box, a, b, *, names=("A", "B"), roles=("focal", "reference")
     if decision == "overlay":
         ax = fig.fp.axes(x0, y0, w, h, label=label)
         ax.scatter(xa, ya, s=MARKER_AREA, zorder=3, **filled)
-        ax.scatter(xb, yb, s=MARKER_AREA, zorder=4, **ring)
+        ax.scatter(xb, yb, s=MARKER_AREA, zorder=4, **ring)            # B on top, lifted off A by its halo
         ax.set_xlim(*xlim); ax.set_ylim(*ylim)
         if xlabel:
             ax.set_xlabel(xlabel)
@@ -107,8 +107,13 @@ def two_groups(fig, box, a, b, *, names=("A", "B"), roles=("focal", "reference")
     if ylabel:
         axl.set_ylabel(ylabel)
     if xlabel:
+        # One x label centred under BOTH facets. It is the left axes' own label, moved sideways: a free-floating fig.text placed at a
+        # fixed offset below the axes lands in the legend band on a short page, which is what the overlap gate caught on 2026-09-23.
+        # Letting matplotlib lay the label out first and overriding only its x keeps its clearance above the tick labels.
         axl.set_xlabel(xlabel)
         fig.draw_without_rendering()
+        # Both coordinates must be converted from DISPLAY into axl's axes coords. `xaxis.label.get_position()` returns y in the label's
+        # own blended transform, which is display space until set_label_coords is called: feeding it back as an axes fraction threw the
         inv = axl.transAxes.inverted()
         lab = axl.xaxis.label.get_window_extent()
         mid_disp = (axl.get_window_extent().x0 + axr.get_window_extent().x1) / 2.0
