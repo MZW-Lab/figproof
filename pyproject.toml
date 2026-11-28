@@ -4,7 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "figproof"
-version = "0.1.0"
+version = "0.2.0"
+authors = [{name = "Kevin Roy"}]
 description = "A matplotlib figure toolkit: one color-token file, audience modes, and automated layout and legibility checks."
 readme = "README.md"
 license = {text = "MIT"}

@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use figproof, please cite it as below."
+title: "figproof"
+abstract: "A matplotlib figure toolkit: one color-token file, audience modes, and automated layout and legibility checks."
+type: software
+authors:
+  - family-names: Roy
+    given-names: Kevin
+    orcid: "https://orcid.org/0000-0001-8799-6207"
+    affiliation: "Wilson Lab, University of California, Santa Barbara"
+version: 0.2.0
+date-released: 2026-11-27
+license: MIT
+repository-code: "https://github.com/MZW-Lab/figproof"
+keywords:
+  - matplotlib
+  - scientific figures
+  - accessibility
+  - data visualization
