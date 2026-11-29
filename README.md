@@ -1,5 +1,7 @@
 # figproof
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24643669.svg)](https://doi.org/10.5281/zenodo.24643669)
+
 figproof is a matplotlib toolkit for publication figures. Every color comes from one token file, the page is sized for its audience, and each figure is checked before it is written. The checks cover the minimum type and stroke size on the printed page, overlapping text and labels, artists that fall outside the canvas, and colors that carry two different meanings in the same figure. A figure that fails a check is not saved.
 
 Created and maintained by Kevin Roy, Staff Scientist, Wilson Lab, UC Santa Barbara ([ORCID 0000-0001-8799-6207](https://orcid.org/0000-0001-8799-6207)). Contributions are welcome via pull request.

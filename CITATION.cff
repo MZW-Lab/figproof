@@ -9,6 +9,7 @@ authors:
     orcid: "https://orcid.org/0000-0001-8799-6207"
     affiliation: "Wilson Lab, University of California, Santa Barbara"
 version: 0.2.0
+doi: 10.5281/zenodo.24643669
 date-released: 2026-11-27
 license: MIT
 repository-code: "https://github.com/MZW-Lab/figproof"
